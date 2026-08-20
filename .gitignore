@@ -1,0 +1,18 @@
+# CJK fonts (not freely redistributable; add your own locally)
+fonts/
+*.otf
+*.ttf
+
+# Per-book data — never commit (derived from a specific copyrighted source)
+ch*_blocks.json
+ch*_translations.jsonl
+ch*_full.json
+passes/
+trans_out/
+
+# Build / OS noise
+__pycache__/
+*.pyc
+.DS_Store
+*.pdf
+report*.json
