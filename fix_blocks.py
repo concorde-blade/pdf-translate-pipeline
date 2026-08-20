@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Post-process chN_blocks.json in place (ids unchanged):
-1. recompute `size` as char-weighted dominant span size when the stored
-   max-size is an outlier (mixed display-heading + body blocks);
-2. reclassify equation-label blocks (contain =/≈/→/±, <=3 alpha-words,
-   no function words, no 'where') from translate to keep.
+"""就地后处理 chN_blocks.json（编号不变）：
+1. 当存储的最大字号是离群值（展示标题+正文混合块）时，
+   按字符加权的主体 span 字号重算 `size`；
+2. 把公式标签块（含 =/≈/→/±、字母词 <= 3 个、无功能词、
+   无 'where'）从 translate 改判为 keep。
 """
 import json
 import re
@@ -74,15 +74,15 @@ for ch in range(1, 8):
             blk["kind"] = "keep"
             blk["reason"] = "equation-label"
             n_keep += 1
-            print(f"ch{ch} KEEP {blk['id']}: {' '.join(blk['lines'])[:60]!r}")
+            print(f"ch{ch} 保留 {blk['id']}: {' '.join(blk['lines'])[:60]!r}")
             continue
         dom = dominant_size(doc[blk["page"]], blk["bbox"])
         if dom and blk["size"] > dom * 1.4:
-            print(f"ch{ch} SIZE {blk['id']}: {blk['size']} -> {dom}  "
+            print(f"ch{ch} 字号 {blk['id']}: {blk['size']} -> {dom}  "
                   f"{' '.join(blk['lines'])[:50]!r}")
             blk["size"] = dom
             n_size += 1
     doc.close()
     json.dump(blocks, open(path, "w"), ensure_ascii=False, indent=1)
-    print(f"ch{ch}: size-fixed {n_size}, kept {n_keep}")
-print("done")
+    print(f"ch{ch}: 修字号 {n_size}，改保留 {n_keep}")
+print("完成")

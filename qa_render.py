@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Render selected pages of a PDF to PNG for visual QA.
-Usage: python3 qa_render.py <pdf> <p1> [p2 ...]  (pages are 0-based)"""
+"""把 PDF 的选定页渲染成 PNG，供视觉检查。
+用法: python3 qa_render.py <pdf> <p1> [p2 ...]（页码从 0 起）"""
 import sys
 
 import fitz

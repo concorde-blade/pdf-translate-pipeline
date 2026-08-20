@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Shared pipeline: extract text blocks from a chapter PDF, and rebuild it
-with translated Chinese blocks inserted in place (original text removed,
-graphics/formulas/images untouched)."""
+"""通用流水线：从章节 PDF 提取文本块，并把中文译文原位回填重建
+（删除原文文字；图形/公式/图片保持不动）。"""
 import argparse
 import json
 import os
@@ -13,12 +12,12 @@ import fitz
 BASE = os.path.dirname(os.path.abspath(__file__))
 FONT_REG = os.path.join(BASE, "fonts", "SongtiSC-Regular.otf")
 FONT_BOLD = os.path.join(BASE, "fonts", "SongtiSC-Bold.otf")
-BOLD_MIN = 12.0  # size >= this renders in Songti Bold (subheads, section bars, titles)
+BOLD_MIN = 12.0  # 字号 >= 此值时用宋体 Bold 渲染（小节标题、章节横条、标题）
 
 CAPTION_RE = re.compile(r"^\s*(Table|Figure|Fig\.?|TABLE|FIGURE)\s*[A-Z0-9]", re.IGNORECASE)
 WORD_RE = re.compile(r"[A-Za-z]{2,}")
-# pure math-fragment text: 2-D glyphs (extract as C0 control chars),
-# uppercase variables, digits, sub/superscripts, operators — no lowercase
+# 纯数学碎片文本：二维符号（提取出来是 C0 控制字符）、大写字母变量、
+# 数字、上下标、运算符 —— 不含小写字母
 MATH_FRAG_RE = re.compile(
     r"^[\x00-\x1fA-Z0-9\s().,%/×÷−=≈+^|&°²³¹Α-Ω⁰-₟]*$")
 LIGS = {"ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl"}
@@ -32,8 +31,8 @@ def norm(s):
 
 
 def block_stats(page, b):
-    """Collect per-line stats; split column-merged blocks by x0 clusters.
-    Returns a list of sub-block stat dicts."""
+    """收集逐行统计；把跨栏合并的块按 x0 聚类拆成子块。
+    返回子块统计字典列表。"""
     recs = []
     for l in b.get("lines", []):
         spans = [s for s in l.get("spans", []) if s.get("text", "").strip()]
@@ -49,8 +48,8 @@ def block_stats(page, b):
         })
     if not recs:
         return []
-    # cluster lines into columns by x0 (gap > 80pt starts a new cluster)
-    clusters = []  # list of (rep_x0, [rec indices])
+    # 按 x0 把行聚类成栏（间隔 > 80pt 时开新簇）
+    clusters = []  # 列表: (代表 x0, [记录索引])
     for i, r in enumerate(recs):
         placed = False
         for c in clusters:
@@ -62,7 +61,7 @@ def block_stats(page, b):
             if not clusters or any(abs(r["x0"] - c[0]) > 80 for c in clusters):
                 clusters.append((r["x0"], [i]))
             else:
-                # close to all clusters; attach to nearest
+                # 与各簇都接近；并入最近的一簇
                 c = min(clusters, key=lambda c: abs(r["x0"] - c[0]))
                 c[1].append(i)
     out = []
@@ -107,7 +106,7 @@ def page_is_cover(doc, pno):
 
 
 def classify_block(blk, cover):
-    """Return (kind, reason). kind in {skip, keep, translate}."""
+    """返回 (kind, reason)。kind ∈ {skip, keep, translate}。"""
     text = " ".join(blk["lines"])
     size = blk["size"]
     ph = blk["page_h"]
@@ -157,8 +156,8 @@ def extract(pdf_path, out_json, start=0, end=None):
     doc.close()
     with open(out_json, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    print("pages covered:", len(pages), "covers:", [p for p, c in covers.items() if c])
-    print("translate blocks:", len(data))
+    print("覆盖页数:", len(pages), "封面页:", [p for p, c in covers.items() if c])
+    print("待翻译块数:", len(data))
     return data
 
 
@@ -179,12 +178,10 @@ def load_translations(trans_json, blk_ids):
 
 
 def _stop_y_for(page_no, rect, all_blocks, page_h, lines=(), images=()):
-    """Lowest y1 the inserted text may extend to. Obstacles are the page's
-    original (pre-redaction) text lines and images whose x-range overlaps
-    this unit's column band — the other column's blocks must not block
-    growth into this column's blank space (two-column pages). A line/image
-    straddling the unit's bottom edge blocks all growth. Growth is capped
-    at 2x the box height."""
+    """插入文字允许延伸到的最低 y1。障碍是页面原始（涂黑前）的文字行
+    和图片中与本单元栏位 x 范围重叠的部分 —— 另一栏的块不能挡住本栏
+    空白区里的延伸（双栏页）。横跨单元底边的行/图片会阻止一切延伸。
+    延伸上限为盒子高度的 2 倍。"""
     if lines:
         cand, blocked = [], False
         for bb in list(lines) + [tuple(i) for i in images]:
@@ -208,15 +205,14 @@ def _stop_y_for(page_no, rect, all_blocks, page_h, lines=(), images=()):
         stop = min(min(below), rect.y1 + rect.height * 2.0) - 1.0
     else:
         stop = min(page_h - 8, rect.y1 + rect.height * 2.0)
-    return max(stop, rect.y1)  # never above the box's own bottom edge
+    return max(stop, rect.y1)  # 永不低于盒子自身底边
 
 
 def group_same_line(blks):
-    """Group (blk, t) pairs sharing a visual line into components. Two blocks
-    merge when they are close in x (gap < 20pt, i.e. able to collide) and
-    overlap in y by > 50% of the shorter height (two-column MC options, or an
-    inline heading beside body text). Returns a list of components (lists of
-    (blk, t))."""
+    """把共享同一视觉行的 (blk, t) 对聚成连通块。两块在 x 上接近
+    （间隔 < 20pt，即可能相撞）且 y 上重叠超过较矮者高度的 50% 时合并
+    （双栏选择题选项，或正文旁的行内标题）。返回连通块列表
+    （(blk, t) 列表的列表）。"""
     n = len(blks)
     parent = list(range(n))
 
@@ -260,12 +256,10 @@ def _page_lines_and_images(doc, pno, cache):
 
 
 def _merge_safe(lines, images, union, ra, rb, pad=1.5):
-    """True if the union rect of two blocks, once redacted, would wipe
-    ONLY the two blocks themselves. Reject the merge if the union covers
-    any other text line (figure labels, a third block, math) or any
-    image region — e.g. a right-column paragraph merged with a
-    left-column figure caption would otherwise erase the figure's
-    labels and inline the caption into the paragraph."""
+    """若两块的并集矩形涂黑后只会抹掉这两块本身，则返回 True。
+    并集若覆盖任何其他文字行（图内标注、第三块、公式）或任何图片
+    区域，则拒绝合并 —— 例如右栏段落与左栏图注合并，否则会抹掉
+    图内标注并把图注并进段落。"""
     u = fitz.Rect(union[0] - pad, union[1] - pad,
                   union[2] + pad, union[3] + pad)
     for ib in images:
@@ -282,11 +276,10 @@ def _merge_safe(lines, images, union, ra, rb, pad=1.5):
 
 
 def _page_math_frags(doc, pno, cache):
-    """Bboxes of keep-classified pure-symbol sub-blocks — 2-D math pieces
-    the extractor split off from their equation line (fraction
-    denominators like ΔVIN / VFL / ΔIZ). A unit whose bbox overlaps such
-    a fragment must extend its redaction to cover the WHOLE fragment; a
-    partial redaction leaves glyph remnants (e.g. 'IN' of ΔVIN)."""
+    """被归类为 keep 的纯符号子块的 bbox —— 提取器从公式行上拆下的
+    二维数学碎片（如 ΔVIN / VFL / ΔIZ 这样的分数分母）。bbox 与这类
+    碎片重叠的单元，必须把涂黑范围扩展到覆盖整个碎片；部分涂黑会
+    留下字形残迹（如 ΔVIN 的 'IN'）。"""
     if pno not in cache:
         ph = doc[pno].rect.height
         fr = []
@@ -332,7 +325,7 @@ def make_merged_unit(comp):
 
 
 def _balanced_dict(s, i):
-    """Given s[i]=='<' and s[i+1]=='<', return s[i:k] for the balanced dict."""
+    """已知 s[i]=='<' 且 s[i+1]=='<', 返回配平的字典 s[i:k]。"""
     depth, k = 0, i
     while k < len(s):
         if s.startswith("<<", k):
@@ -349,10 +342,9 @@ def _balanced_dict(s, i):
 
 
 def _page_colorspace_value(doc, pno):
-    """Return the page's /ColorSpace value as a PDF string (indirect ref or
-    inline dict) from the UNMODIFIED page, or None. apply_redactions nulls
-    the ICC/Separation members, so we capture this before redacting and
-    write it back after."""
+    """从未修改的页面以 PDF 字符串形式返回 /ColorSpace 值（间接引用
+    或内联字典），取不到则返回 None。apply_redactions 会把
+    ICC/Separation 成员置空，所以在涂黑前捕获、涂黑后写回。"""
     obj = doc.xref_object(doc[pno].xref)
     m = re.search(r"/Resources\s+(\d+)\s+0\s+R", obj)
     if m:
@@ -386,8 +378,8 @@ def _font_obj(ffile):
     return f
 
 
-# CJK / fullwidth / CJK-punct: breakable at any char. Anything else (latin,
-# digits, math glyphs like Ω) forms an unbreakable run.
+# CJK / 全角 / CJK 标点：任意字符处可断行。其余字符（拉丁字母、
+# 数字、Ω 这类数学符号）组成不可拆分的连续串。
 LAT_RUN_RE = re.compile(
     r"[^\s　-〿㐀-䶿一-鿿豈-﫿＀-￯]+")
 NO_START = set("，。、；：！？．,;:!?）)】》」』％%‰")
@@ -416,8 +408,8 @@ def _atoms(text):
 
 
 def _tail_units(body):
-    """Tail units of body, last-first: maximal latin runs or single CJK chars.
-    Stops (without consuming) at a space."""
+    """body 的尾部单元，从后往前：最长的拉丁连续串或单个 CJK 字符。
+    遇到空格即停（不消费该空格）。"""
     units = []
     i = len(body)
     while i > 0:
@@ -434,13 +426,12 @@ def _tail_units(body):
 
 
 def wrap_text(text, fobj, size, width):
-    """Word-aware wrap (PyMuPDF's insert_textbox breaks CJK fine but slices
-    latin/digit runs mid-word, e.g. 'PGA117' -> 'P'+'GA117'):
-    - latin/digit runs never split
-    - '\\n' stays a forced break (list blocks)
-    - kinsoku: no-start punctuation is pulled down with the previous char
-    Every returned line measures <= width, so insert_textbox places them
-    verbatim without re-wrapping."""
+    """词感知换行（PyMuPDF 的 insert_textbox 对 CJK 换行没问题，但会把
+    拉丁/数字串从单词中间切断，如 'PGA117' -> 'P'+'GA117'）：
+    - 拉丁/数字串永不拆分
+    - '\\n' 仍是强制换行（列表块）
+    - 禁则处理：行首禁标点跟随前一字符一同下沉
+    返回的每一行实测宽度 <= width，insert_textbox 原样放置、不再重排。"""
     width = width - 0.6
 
     def wl(s):
@@ -468,10 +459,9 @@ def wrap_text(text, fobj, size, width):
             cur, cur_w = tok, tw
             continue
         if tok in NO_START and cur.strip():
-            # kinsoku: never start a line with punctuation. Pull tail units
-            # (whole latin runs, never single chars of a run) down with the
-            # punctuation; if the last unit is itself punctuation, pull one
-            # more unit down so the new line starts with a real char.
+            # 禁则：行首不能是标点。把尾部单元（整个拉丁串，而不是串中
+            # 单个字符）随标点一起下沉；若最后一个单元本身是标点，
+            # 再多下沉一个单元，使新行以真正的字符开头。
             body = cur.rstrip()
             units = _tail_units(body)
             k = 1
@@ -495,19 +485,17 @@ def wrap_text(text, fobj, size, width):
 
 
 def insert_fitting(page, rect, text, size, nlines, color, fontname, fontfile, stop_y):
-    """Insert text into rect, extending downward (bounded) then shrinking font.
-    Text is pre-wrapped word-awarely at the current font size. Returns True
-    on success."""
+    """把文字插入 rect：先向下延伸（有界），再缩小字号。
+    文字已按当前字号做了词感知预换行。成功返回 True。"""
     r, g, b = ((color >> 16) & 255) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255
     H0 = rect.height
     cjk_lines = text.count("\n") + 1
-    # start font: keep original size if fewer/equal lines, else fit per-line height
+    # 起始字号：行数不多于原文时保留原字号，否则按每行高度适配
     start = min(size, H0 * 1.12 / max(nlines, 1) / 1.32) if cjk_lines > nlines else size
     fobj = _font_obj(fontfile)
-    # leading ladder: PyMuPDF's default line spacing is looser than 1.0; on
-    # cramped pages (end-of-chapter problem sets) tightening it keeps the
-    # original font size instead of shrinking it (which reads as a
-    # mixed-size page). Loosest leading that fits is preferred.
+    # 行距阶梯：PyMuPDF 默认行距比 1.0 更松；在密集页面（章末习题区）
+    # 收紧行距可保留原字号而不缩字（缩字看起来像字号混乱的页面）。
+    # 优先选能放下的最松行距。
     LH_LADDER = (1.0, 0.95, 0.9, 0.85)
 
     def try_insert(fs, y1, lh=None):
@@ -519,8 +507,8 @@ def insert_fitting(page, rect, text, size, nlines, color, fontname, fontfile, st
                                    fontfile=fontfile, color=(r, g, b),
                                    align=fitz.TEXT_ALIGN_LEFT, **kw)
 
-    # pass A: original size (or start), grow height in steps; the last
-    # attempt must land exactly on stop_y (step increments overshoot it)
+    # 第 A 遍：原字号（或起始字号），逐步增高盒子；最后一次尝试必须
+    # 精确落在 stop_y 上（步进递增会越过它）
     fs = size if cjk_lines <= nlines else start
     step = max(size, 10)
     y1 = rect.y1
@@ -530,12 +518,12 @@ def insert_fitting(page, rect, text, size, nlines, color, fontname, fontfile, st
         y1 += step
     if try_insert(fs, stop_y) >= 0:
         return True
-    # pass A2: full size with tightened leading (keeps font size uniform)
+    # 第 A2 遍：全字号 + 收紧行距（保持字号统一）
     for fs_try in dict.fromkeys((size, fs)):
         for lh in LH_LADDER:
             if try_insert(fs_try, stop_y, lh) >= 0:
                 return True
-    # pass B: shrink font, full extension; default then tightened leading
+    # 第 B 遍：缩小字号、全延伸；先默认行距再收紧行距
     floor = max(5.0, size * 0.55, start * 0.6)
     while fs > floor:
         fs *= 0.93
@@ -544,8 +532,8 @@ def insert_fitting(page, rect, text, size, nlines, color, fontname, fontfile, st
         for lh in LH_LADDER:
             if try_insert(fs, stop_y, lh) >= 0:
                 return True
-    # pass C: last resort for short text — collapse forced line breaks,
-    # tiny font (bullet+text on one visual line, cramped single-line notes)
+    # 第 C 遍：短文本的最后手段 —— 合并强制换行、极小字号
+    # （项目符号+文字同一视觉行、拥挤的单行注释）
     if len(text) <= 60 and "\n" in text:
         flat = re.sub(r"\s*\n\s*", " ", text)
         fs2 = max(4.5, start * 0.55)
@@ -564,8 +552,8 @@ def insert_fitting(page, rect, text, size, nlines, color, fontname, fontfile, st
 
 def rebuild(src_pdf, dst_pdf, blocks, translations, report_path=None):
     doc = fitz.open(src_pdf)
-    # capture each page's /ColorSpace BEFORE redaction: apply_redactions
-    # rewrites /Resources and nulls the ICC/Separation member refs
+    # 涂黑前捕获每页的 /ColorSpace：apply_redactions 会重写 /Resources
+    # 并把 ICC/Separation 成员引用置空
     cs_values = {}
     for pno in range(len(doc)):
         v = _page_colorspace_value(doc, pno)
@@ -582,16 +570,15 @@ def rebuild(src_pdf, dst_pdf, blocks, translations, report_path=None):
             missing += 1
             continue
         if not CJK_RE.search(t):
-            # formulas / names / numbers: translator left them as-is; the
-            # original is already correctly typeset (2-D math, math glyphs),
-            # so leave it untouched — redacting+reinserting linear text would
-            # destroy the layout
+            # 公式/人名/数字：译者原样保留；原文排版本来就是对的
+            # （二维数学、数学符号），所以不动 —— 涂黑后重插线性
+            # 文本反而会破坏版式
             kept += 1
             continue
         by_page.setdefault(blk["page"], []).append((blk, t))
     units = []
     line_cache = {}
-    # capture original lines/images BEFORE redactions erase text
+    # 在涂黑抹掉文字前捕获原始行/图片
     for pno in range(len(doc)):
         _page_lines_and_images(doc, pno, line_cache)
     for pno, blks in by_page.items():
@@ -601,17 +588,14 @@ def rebuild(src_pdf, dst_pdf, blocks, translations, report_path=None):
                 b0, b1 = comp[0][0], comp[1][0]
                 h0 = b0["bbox"][3] - b0["bbox"][1]
                 h1 = b1["bbox"][3] - b1["bbox"][1]
-                # merge only a long-paragraph + short-sibling pair (MC options,
-                # inline heading). Equal-height pairs are parallel columns
-                # (glossary) or table cells — merging them overflows to blank.
+                # 只合并"长段落 + 短兄弟块"对（选择题选项、行内标题）。
+                # 等高对是并排栏（术语表）或表格单元 —— 合并会溢入空白区。
                 do_merge = max(h0, h1) / max(min(h0, h1), 1e-6) > 1.25
                 if do_merge:
-                    # ...and the union must cover nothing but the two blocks:
-                    # no other text line (figure labels, math, a third block)
-                    # and no image region. A right-column paragraph running
-                    # beside a left-column figure caption passes the y/x gates
-                    # above, yet its union would erase the figure's labels —
-                    # the content check rejects exactly that.
+                    # …且并集只能覆盖这两块：不含其他文字行（图内标注、
+                    # 公式、第三块），也不含图片区域。右栏段落紧挨左栏
+                    # 图注时能通过上面的 y/x 门槛，但其并集会抹掉图内
+                    # 标注 —— 内容检查正是为了拒绝这种情况。
                     lines, images = _page_lines_and_images(doc, pno, line_cache)
                     xs0 = min(b0["bbox"][0], b1["bbox"][0])
                     ys0 = min(b0["bbox"][1], b1["bbox"][1])
@@ -640,11 +624,11 @@ def rebuild(src_pdf, dst_pdf, blocks, translations, report_path=None):
         try:
             doc[pno].apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE)
         except Exception as e:
-            print("apply_redactions failed page", pno, e, file=sys.stderr)
+            print("apply_redactions 失败，页", pno, e, file=sys.stderr)
 
     page_h = {b["page"]: b.get("page_h", 800) for b in blocks}
     done = 0
-    registered = {}  # (pno, fname) -> True
+    registered = {}  # (页, 字体名) -> 已注册
     for u in units:
         page = doc[u["page"]]
         rect = fitz.Rect(u["bbox"])
@@ -664,13 +648,13 @@ def rebuild(src_pdf, dst_pdf, blocks, translations, report_path=None):
             ok = insert_fitting(page, rect, t, u["size"], u["nlines"],
                                 u["color"], fname, ffile, stop_y)
         except Exception as e:
-            print("insert failed", u["ids"], e, file=sys.stderr)
+            print("插入失败", u["ids"], e, file=sys.stderr)
             ok = False
         if ok:
             done += 1
         else:
             overflow += 1
-            print("OVERFLOW", u["ids"], "p", u["page"], file=sys.stderr)
+            print("溢出块", u["ids"], "p", u["page"], file=sys.stderr)
             overflow_detail.append({
                 "id": u["ids"], "page": u["page"], "size": u["size"],
                 "nlines": u["nlines"], "tw": len(t),
@@ -678,20 +662,20 @@ def rebuild(src_pdf, dst_pdf, blocks, translations, report_path=None):
                 "stop_margin": round(stop_y - rect.y1, 1),
                 "trans": t[:120],
             })
-    # restore the (nulled) page colorspaces before saving
+    # 保存前恢复（已被置空的）页面颜色空间
     for pno, v in cs_values.items():
         try:
             doc.xref_set_key(doc[pno].xref, "Resources/ColorSpace", v)
         except Exception as e:
-            print("colorspace restore failed page", pno, e, file=sys.stderr)
+            print("颜色空间恢复失败，页", pno, e, file=sys.stderr)
     doc.subset_fonts()
     doc.save(dst_pdf, garbage=3, deflate=True)
     doc.close()
     if report_path and overflow_detail:
         with open(report_path, "w", encoding="utf-8") as f:
             json.dump(overflow_detail, f, ensure_ascii=False, indent=1)
-    print("translated:", done, "missing:", missing, "overflow:", overflow,
-          "kept-asciionly:", kept, "merged-groups:", merged)
+    print(f"已翻译: {done}  缺失: {missing}  溢出: {overflow}  "
+          f"保留(纯ASCII): {kept}  合并组: {merged}")
 
 
 def main():

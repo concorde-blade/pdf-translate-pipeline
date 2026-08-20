@@ -1,9 +1,9 @@
-"""Per-page image count, source vs output — flags lost figures.
+"""逐页图片数量：源 vs 输出 —— 标记丢失的图。
 
-Small diffs (1-5) are usually 1px hairlines / 0x0 placeholders that are
-visually imperceptible; verify with img_missing.py before worrying.
+小差异（1-5）通常是 1px 细线 / 0x0 占位图，肉眼不可见；
+先别慌，用 img_missing.py 核实。
 
-Usage:
+用法:
   SRC_MAP='{"1":"/src/1.pdf","2":"/src/2.pdf"}' OUT_DIR=. python3 qa/img_count.py
 """
 import fitz
@@ -21,6 +21,6 @@ for n in range(1, qaenv.n_chapters() + 1):
             sdiff.append((pno + 1, sc, oc))
     stot = sum(len(s[p].get_image_info()) for p in range(len(s)))
     otoff = sum(len(o[p].get_image_info()) for p in range(len(o)))
-    print(f"ch{n}: src={stot} out={otoff} diffpages={sdiff if sdiff else 'none'}")
+    print(f"ch{n}: 源={stot} 输出={otoff} 差异页={sdiff if sdiff else '无'}")
     s.close()
     o.close()

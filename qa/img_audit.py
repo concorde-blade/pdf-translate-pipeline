@@ -1,8 +1,8 @@
-"""Find CJK (inserted) text drawn OVER images — a placement issue where the
-translation box overlaps a figure. Section headings that sit on the original
-banner images are intentional and will show up here; judge them by eye.
+"""找出绘制在图片之上的 CJK（插入）文字 —— 译文框与图重叠的
+放置问题。压在原始横幅图片上的小节标题是有意为之，也会出现在
+这里；请目测判断。
 
-Usage:
+用法:
   OUT_DIR=. python3 qa/img_audit.py
 """
 import fitz
@@ -38,4 +38,4 @@ for n in range(1, qaenv.n_chapters() + 1):
     for h in hits[:12]:
         print(f"   p{h[0]} {h[1]}x{h[2]} {h[3]!r}")
     tot += len(hits)
-print("TOTAL:", tot)
+print("合计:", tot)

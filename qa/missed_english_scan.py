@@ -1,8 +1,7 @@
-"""Find blocks whose translation has no CJK but whose source has a 3+ word
-English phrase — i.e. possibly-missed translations (vs. legitimately kept
-product names / credits).
+"""找出译文无 CJK 但原文含 3 词以上英文短语的块 —— 即可能漏译
+（区别于合法保留的产品名/署名）。
 
-Usage:
+用法:
   TRANS_DIR=. OUT_DIR=. python3 qa/missed_english_scan.py
 """
 import json
@@ -32,8 +31,8 @@ for n in range(1, qaenv.n_chapters() + 1):
         if PHRASE.search(src) and not PHRASE.search(t.replace(" ", "")):
             hits.append((b["page"] + 1, b["id"], round(b["size"], 1), src[:60]))
     if hits:
-        print(f"== ch{n}: {len(hits)} possibly-missed English phrases")
+        print(f"== ch{n}: {len(hits)} 个疑似漏译英文短语")
         for h in hits[:20]:
             print(f"   p{h[0]} {h[1]} sz{h[2]} {h[3]!r}")
         tot += len(hits)
-print("TOTAL possibly-missed:", tot)
+print("疑似漏译共:", tot)

@@ -1,16 +1,15 @@
-"""Shared path/config for the QA scripts.
+"""QA 脚本共用的路径/配置。
 
-Every QA tool reads its locations from the environment so the repo stays
-portable. Defaults assume the QA tool is run from the directory that holds
-the chapter data; override via env vars.
+每个 QA 工具都从环境变量读取位置，保证仓库可移植。默认假设
+QA 工具在存放章节数据的目录里运行；用环境变量覆盖。
 
-Env vars:
-  TRANS_DIR  dir with chN_blocks.json / chN_translations.jsonl   (default: ".")
-  OUT_DIR    dir with the built output PDFs                      (default: ".")
-  OUT_PAT    output filename pattern, .format(n) for chapter n
-             (default: "模拟基础（第{0}章）.pdf")
-  SRC_MAP    JSON object {"1": "/path/src1.pdf", ...} for the
-             source chapter PDFs (img_* tools only)
+环境变量:
+  TRANS_DIR  存放 chN_blocks.json / chN_translations.jsonl 的目录（默认 "."）
+  OUT_DIR    存放构建输出 PDF 的目录（默认 "."）
+  OUT_PAT    输出文件名模式，.format(n) 代入章号 n
+             （默认 "模拟基础（第{0}章）.pdf"）
+  SRC_MAP    源章节 PDF 的 JSON 对象 {"1": "/path/src1.pdf", ...}
+             （仅 img_* 工具使用）
 """
 import json
 import os

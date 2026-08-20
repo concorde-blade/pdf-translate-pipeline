@@ -1,10 +1,9 @@
-"""For pages flagged by img_count.py, show exactly WHICH image bboxes are
-missing (source has, output doesn't) with their pixel dimensions — so you can
-tell a real lost figure from a 1px hairline / 0x0 placeholder.
+"""对 img_count.py 标记的页面，显示到底缺哪些图片 bbox（源有、
+输出无）及其像素尺寸 —— 以便区分真丢图和 1px 细线 / 0x0 占位图。
 
-Usage:
+用法:
   SRC_MAP='{...}' OUT_DIR=. python3 qa/img_missing.py <n> <page1> [page2 ...]
-  e.g.  python3 qa/img_missing.py 2 31 46 48
+  例:  python3 qa/img_missing.py 2 31 46 48
 """
 import sys
 from collections import Counter
@@ -27,11 +26,11 @@ def main():
         si = [tuple(round(v) for v in i["bbox"]) for i in s[pno].get_image_info()]
         oi = [tuple(round(v) for v in i["bbox"]) for i in o[pno].get_image_info()]
         missing = Counter(si) - Counter(oi)
-        print(f"== ch{n} p{pno1}: src={len(si)} out={len(oi)} missing={sum(missing.values())}")
+        print(f"== ch{n} p{pno1}: 源={len(si)} 输出={len(oi)} 缺失={sum(missing.values())}")
         for bbox, cnt in missing.items():
             w = bbox[2] - bbox[0]
             h = bbox[3] - bbox[1]
-            print(f"   MISSING x[{bbox[0]},{bbox[2]}] y[{bbox[1]},{bbox[3]}] {w}x{h} (x{cnt})")
+            print(f"   缺失 x[{bbox[0]},{bbox[2]}] y[{bbox[1]},{bbox[3]}] {w}x{h} (x{cnt})")
     s.close()
     o.close()
 

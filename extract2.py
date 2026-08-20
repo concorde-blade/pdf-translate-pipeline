@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Phase-2 structural extraction.
+"""第 2 阶段结构化提取。
 
-For each chapter source PDF, emit ch*_full.json: every text sub-block AND
-image, in reading order, each with a structural role:
-  skip_*        (cover art, running header, footer page no., axis labels)
+对每章源 PDF 生成 ch*_full.json：所有文本子块和图片，按阅读顺序排列，
+每块带一个结构角色：
+  skip_*        （封面插图、页眉、页脚页码、坐标轴标签）
   chapter_no    "CHAPTER 1"
-  chapter_title big chapter name on the opener
-  section       "1-1  ANALOG ELECTRONICS" (20pt bar)
-  subhead       17pt bold short head ("Linear Equations")
+  chapter_title 开篇页的大章节名
+  section       "1-1  ANALOG ELECTRONICS"（20pt 横条）
+  subhead       17pt 粗体短标题（"Linear Equations"）
   checkup       "SECTION 1-1 CHECKUP"
   systernote    "S Y S TEM  N O TE"
   sysexample    "SYSTEM EXAMPLE 1-1"
-  example       "EXAMPLE 1-1" head
+  example       "EXAMPLE 1-1" 标题
   caption       "FIGURE 1-1 ..." / "TABLE 1-1 ..."
-  equation      standalone math / symbols
-  body          paragraph text (== phase-1 'translate' blocks; carries the
-                phase-1 id b%04d so translations map 1:1)
-  image         raster figure / photo (large enough to be real content)
+  equation      独立公式 / 符号
+  body          段落正文（== 第 1 阶段 'translate' 块；携带第 1 阶段
+                的 b%04d 编号，使译文库一一对应）
+  image         位图插图 / 照片（大到足以算真实内容）
 
-Phase-1 ids are reproduced exactly: blocks whose phase-1 classify_block()
-result is 'translate' receive sequential ids in the same iteration order.
+第 1 阶段编号精确复现：第 1 阶段 classify_block() 结果为 'translate'
+的块，按相同迭代顺序获得连续编号。
 """
 import json
 import os
@@ -55,7 +55,7 @@ FRONT_RE = re.compile(r"^(CONTENTS|PREFACE|ABOUT THE AUTHORS|ACKNOWLEDGMENTS|TO 
 
 
 def role_of(st, ph):
-    """st: sub-block stat dict (with bbox/lines/size/font). Return role."""
+    """st: 子块统计字典（含 bbox/lines/size/font）。返回角色。"""
     text = " ".join(st["lines"]).strip()
     size = st["size"]
     y0, y1 = st["bbox"][1], st["bbox"][3]
@@ -97,7 +97,7 @@ def role_of(st, ph):
 
 def extract_chapter(ch):
     doc = fitz.open(SRC[ch])
-    entries = []   # (page, order, entry)
+    entries = []   # 条目（阅读顺序）
     next_id = 0
     covers = {}
     for pno in range(len(doc)):
@@ -117,7 +117,7 @@ def extract_chapter(ch):
                         blk["id"] = "b%04d" % next_id
                         next_id += 1
                     items.append(blk)
-            else:  # image
+            else:  # 图片
                 bb = b["bbox"]
                 area = (bb[2] - bb[0]) * (bb[3] - bb[1])
                 items.append({
@@ -127,7 +127,7 @@ def extract_chapter(ch):
                     "role": "image", "area": round(area),
                     "wide": (bb[2] - bb[0]) > 0.9 * pw or (bb[3] - bb[1]) > 0.5 * ph,
                 })
-        # reading order: sort by (y0, x0)
+        # 阅读顺序：按 (y0, x0) 排序
         items.sort(key=lambda e: (round(e["bbox"][1], 1), e["bbox"][0]))
         for i, it in enumerate(items):
             entries.append(it)
@@ -138,7 +138,7 @@ def extract_chapter(ch):
     from collections import Counter
     c = Counter(e["role"] for e in entries)
     ids = sum(1 for e in entries if "id" in e)
-    print(f"ch{ch}: {len(entries)} entries, {ids} with ids (expect phase-1 count), roles: {dict(c)}")
+    print(f"ch{ch}: 条目 {len(entries)}，带编号 {ids}（应与第 1 阶段块数一致），角色: {dict(c)}")
 
 
 if __name__ == "__main__":

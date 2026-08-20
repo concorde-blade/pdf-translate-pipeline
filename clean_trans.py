@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Clean merged ch*_translations.jsonl in place:
-- U+3000 ideographic space -> single ASCII space
-- collapse 2+ ASCII spaces to one
-- exactly one halfwidth space at CJK<->Latin/digit boundaries (add if missing)
-Idempotent."""
+"""就地清理合并后的 ch*_translations.jsonl：
+- U+3000 全角空格 -> 单个半角空格
+- 连续 2+ 个半角空格压成一个
+- CJK<->拉丁/数字边界处恰好一个半角空格（缺则补）
+幂等。"""
 import glob
 import json
 import re
@@ -39,4 +39,4 @@ for f in sorted(glob.glob(f"{BASE}/ch[1-7]_translations.jsonl")):
         out.append(json.dumps(obj, ensure_ascii=False))
     with open(f, "w", encoding="utf-8") as fh:
         fh.write("\n".join(out) + "\n")
-    print(f.split("/")[-1], "changed", n, "/", tot)
+    print(f.split("/")[-1], "改动", n, "/", tot)

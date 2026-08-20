@@ -1,173 +1,153 @@
 # pdf-translate-pipeline
 
-In-place **PDF → Chinese** translation pipeline. It takes an English PDF
-(e.g. a textbook) and produces a Chinese PDF **in the original layout** —
-text is redacted and re-inserted into the same boxes, so all figures,
-tables, 2-D math (fractions), page breaks and geometry are preserved.
+**PDF → 中文** 原位翻译流水线。输入一本英文 PDF（例如教材），输出**保持原版式**的中文 PDF —— 原文被抹除后重新插回同一位置，因此所有插图、表格、二维公式（分数）、分页和几何位置全部保留。
 
-This is the tooling used to translate a 7-chapter electronics textbook
-(*Analog Fundamentals*, Floyd/Buchla) into Chinese (397 pages, ~4400 text
-blocks). Nothing here contains the book's content — only the reusable
-**engine** (the "agent") and the **translation contract** (the "skill").
+本仓库是翻译一本 7 章电子学教材（*Analog Fundamentals*，Floyd/Buchla）成中文（397 页、约 4400 个文本块）时使用的工具。仓库中不含该书内容 —— 只有可复用的**引擎**（"agent"）和**翻译合同**（"skill"）。
 
-> Note: no custom Claude sub-agents or skills were involved. Everything is
-> plain Python + a documented translation methodology.
+> 说明：全程没有用到自定义 Claude 子代理或 skill。一切都是纯 Python + 一套成文的翻译方法论。
 
 ---
 
-## What's in the repo
+## 仓库内容
 
-| File | Role |
+| 文件 | 角色 |
 |---|---|
-| `pipeline.py` | **The engine.** Two modes: `extract` (PDF → text blocks) and `build` (source PDF + blocks + translations → Chinese PDF). |
-| `INSTRUCTIONS.md` | **The skill.** The full translation contract: 13 rules, structure-word glossary, electronics terminology table, and a pre-delivery QA checklist. |
-| `extract2.py` | Phase-2 structural extraction (reading order + structural roles) for a higher-fidelity pass. |
-| `fix_blocks.py` | Post-process blocks: recompute dominant font size, reclassify equation-label blocks to *keep*. |
-| `clean_trans.py` | Normalize translations: CJK↔Latin spacing, ideographic-space collapse. Idempotent. |
-| `merge.py` | Merge per-slice translation batch files into one `chN_translations.jsonl`; verify id coverage. |
-| `qa_render.py` | Render specific PDF pages to PNG for visual QA. |
-| `scripts/rebuild_driver.py` | Batch-rebuild all chapters in one command (loops the `build` mode). |
-| `qa/*.py` | The audit suite: missed-English, small-untranslated-table, image-count, text-on-image, and a final consolidated QA scan. `qa/qaenv.py` centralizes path config (env vars). |
+| `pipeline.py` | **引擎。** 两种模式：`extract`（PDF → 文本块）和 `build`（源 PDF + 块 + 译文 → 中文 PDF）。 |
+| `INSTRUCTIONS.md` | **翻译合同（skill）。** 完整方法论：13 条规则、结构词标准译法、电子学术语表、交付前 QA 清单。 |
+| `extract2.py` | 第 2 阶段结构化提取（阅读顺序 + 结构角色），用于更高保真的一遍。 |
+| `fix_blocks.py` | 块后处理：重算主体字号、把公式标签块改判为 *keep*。 |
+| `clean_trans.py` | 译文规范化：CJK↔拉丁/数字间距、全角空格折叠。幂等。 |
+| `merge.py` | 把分片译文批处理文件合并成一个 `chN_translations.jsonl`，并校验编号覆盖。 |
+| `qa_render.py` | 把指定 PDF 页渲染成 PNG，供视觉检查。 |
+| `scripts/rebuild_driver.py` | 一条命令批量重建所有章节（循环 `build` 模式）。 |
+| `qa/*.py` | 审计套件：漏译英文、小号未译表格、图片计数、文字压图，以及综合终检。`qa/qaenv.py` 集中管理路径配置（环境变量）。 |
 
 ---
 
-## How it works (the agent)
+## 工作原理（agent）
 
-Three stages:
+三个阶段：
 
 ```
-┌──────────┐   extract    ┌──────────────┐
-│ source   │ ────────────▶│ chN_blocks   │  every text block: id, page, bbox,
-│ PDF      │              │ .json        │  lines, size, color, kind
-└──────────┘              └──────┬───────┘
-                                 │  (translate the blocks → chN_translations.jsonl)
-                                 ▼
-┌──────────┐  build    ┌──────────────────┐
-│ source   │ ─────────▶│ Chinese PDF      │  redact each block, re-insert the
-│ PDF      │ + blocks  │                  │  translation into the same box
-│ + trans  │ + trans   └──────────────────┘
-└──────────┘
+源 PDF ──────────── extract ─────────▶ chN_blocks.json
+                                          每个文本块: 编号/页码/bbox/行/字号/颜色/类别
+源 PDF + 块 + 译文 ── build ─────────▶ 中文 PDF
+                                          逐块涂黑原文，把译文插回原位置
 ```
+（中间一步：人工/模型把各块翻译成 `chN_translations.jsonl`，每行一个
+`{"id": "b0000", "text": "中文译文"}` 对象）
 
-`build` is the interesting part. For every translatable block it:
+`build` 是核心。对每个可翻译块，它：
 
-1. **Redacts** the original text region (images left intact).
-2. **Re-inserts** the Chinese translation, sized to fit the original box,
-   using a series of fitting passes so the font size and line spacing stay
-   uniform (see *Key techniques* below).
-3. **Keeps** non-translatable content (formulas, symbols, code, product
-   names) exactly as-is — a translation with no CJK characters triggers the
-   *keep* path, so the original is preserved, not redacted.
+1. **涂黑（redact）** 原文文字区域（图片原样保留）。
+2. **重新插入** 中文译文，尺寸适配原盒子，经过一系列拟合步骤，
+   保证字号和行距均匀（见下面 *关键技巧*）。
+3. **原样保留** 不可翻译内容（公式、符号、代码、产品名）—— 译文中
+   不含 CJK 字符就触发 *keep* 路径，原文保留而不是被涂黑。
 
-### Commands
+### 命令
 
 ```bash
-# 1. Extract text blocks from a chapter PDF
+# 1. 从章节 PDF 提取文本块
 python3 pipeline.py extract  <source.pdf> <blocks.json> [--start N --end M]
 
-# 2. Translate the blocks → write chN_translations.jsonl
-#    (one JSON object per line: {"id":"b0000","text":"中文译文"})
+# 2. 翻译各块 → 写入 chN_translations.jsonl
+#    （每行一个 JSON 对象: {"id":"b0000","text":"中文译文"}）
 
-# 3. Build the Chinese PDF
+# 3. 构建中文 PDF
 python3 pipeline.py build <source.pdf> <out.pdf> \
     --blocks <blocks.json> --trans <translations.jsonl> [--report report.json]
 ```
 
-Build output you must check: `translated / missing / overflow / kept-asciionly /
-merged-groups`. **`missing` must be 0** (every block has a translation) and
-**`overflow` must be 0** (no translation spills past its box).
+构建输出必须检查：`已翻译 / 缺失 / 溢出 / 保留(纯ASCII) / 合并组`。
+**`缺失` 必须为 0**（每个块都有译文），**`溢出` 必须为 0**
+（没有译文伸出盒子）。
 
 ---
 
-## Setup
+## 安装
 
-**Python dependency:**
+**Python 依赖：**
 
 ```bash
 pip install PyMuPDF
 ```
 
-**CJK fonts:** `pipeline.py` looks for two fonts next to itself:
+**CJK 字体：** `pipeline.py` 在自己旁边找两个字体：
 
 ```
 fonts/SongtiSC-Regular.otf
 fonts/SongtiSC-Bold.otf
 ```
 
-Drop any two CJK `.otf`/`.ttf` files there (regular + a bold weight), or edit
-`FONT_REG` / `FONT_BOLD` at the top of `pipeline.py` to point at your own.
-`BOLD_MIN` (default `12.0`) is the size threshold above which the bold weight
-is used (sub-headings, section bars, titles).
+把任意两个 CJK `.otf`/`.ttf` 文件放那里（一个常规字重 + 一个粗体字重），
+或修改 `pipeline.py` 顶部的 `FONT_REG` / `FONT_BOLD` 指向你自己的字体。
+`BOLD_MIN`（默认 `12.0`）是启用粗体字重的字号阈值（小节标题、章节横条、
+标题）。
 
-> Do not commit fonts to the repo — most system CJK fonts (e.g. Apple's
-> Songti SC) are not freely redistributable.
-
----
-
-## The skill (translation contract)
-
-`INSTRUCTIONS.md` is the reusable methodology. The load-bearing rules:
-
-1. Keep **names / places / software** in English.
-2. Convert imperial → metric; keep **SI units** unchanged (V, mA, kΩ, pF, Hz, dB).
-3. Dates → `年-月-日`.
-4. **Do not redraw figures/tables**; do not alter **formulas / symbols / code**.
-5. Localize cross-references: `Figure 1–1`→`图1–1`, `Equation (1–2)`→`式(1–2)`,
-   `Chapter 3`→`第3章`.
-6. Multi-variable "where…" equations: translate line-by-line, keep symbols
-   (`y = 因变量`).
-7. Formal academic register, electronics-industry terminology (full glossary in
-   the doc), 机械工业出版社 style where no fixed term exists.
-8. Keep paragraph length ≤ ~75% of the original character count to avoid
-   overflow.
+> 不要把字体提交进仓库 —— 大多数系统 CJK 字体（如 Apple 的宋体 SC）
+> 不允许自由再分发。
 
 ---
 
-## Key techniques (hard-won, baked into `pipeline.py`)
+## 翻译合同（skill）
 
-- **Word-aware pre-wrap + line-start/line-end prohibitions** — never break an
-  English word mid-word, and never start/end a line on a prohibited punctuation
-  mark. This is what kills "random line break at every number/English word".
-- **Lineheight ladder instead of font shrinking** (`insert_fitting`) — on dense
-  pages, PyMuPDF's *default* leading is looser than `lineheight=1.0`, so full
-  9pt text fails by ~1pt and a naive fitter shrinks it to 6.7pt (reads as a
-  mixed-size page). The fix tries the full size with a tightening lineheight
-  ladder (1.0 → 0.85) *before* shrinking. Cut anomalous small-font spans by
-  ~94% (387 → 23 across the whole book).
-- **Column-aware stop margin** (`_stop_y_for`) — a block must not grow into the
-  next column or over an image; the stop line is derived from the real page
-  lines/images, not a fixed margin.
-- **2-D fraction preservation** — when a block sits next to a fraction, re-aim
-  the block's bbox to cover *only* the translatable words, so the redaction
-  never erases the numerator/denominator/bar.
-- **Safe cross-column merge** (`_merge_safe`) — merge same-line fragments only
-  when they don't straddle a column or an image.
+`INSTRUCTIONS.md` 是可复用的方法论。关键规则：
+
+1. **人名 / 地名 / 软件名** 保留英文。
+2. 英制转公制；**SI 单位** 原样保留（V、mA、kΩ、pF、Hz、dB）。
+3. 日期 → `年-月-日`。
+4. **图表不重绘**；**公式 / 符号 / 代码** 不改动。
+5. 交叉引用本地化：`Figure 1–1`→`图1–1`、`Equation (1–2)`→`式(1–2)`、
+   `Chapter 3`→`第3章`。
+6. 多变量 "where…" 公式：逐行翻译，保留变量符号（`y = 因变量`）。
+7. 正式学术语体，电子行业标准术语（完整术语表见文档），无既定译法时
+   参照机械工业出版社风格。
+8. 段落长度控制在原文字符数的 ~75% 以内，防止溢出。
 
 ---
 
-## QA suite (`qa/`)
+## 关键技巧（踩坑得来，已固化进 `pipeline.py`）
 
-Run these after a build, before delivery:
+- **词感知预换行 + 行首/行尾禁则** —— 英文单词永不从中间断开，行首/行尾
+  不出现禁则标点。这就是消灭"每个数字、英文单词都随机换行"问题的关键。
+- **行距阶梯代替缩字号**（`insert_fitting`）—— 密集页上 PyMuPDF 的
+  *默认*行距比 `lineheight=1.0` 更松，导致完整 9pt 文字差 ~1pt 放不下，
+  朴素的拟合器会把它缩到 6.7pt（看起来像字号混乱的页面）。修复方法：
+  先按收紧的行距阶梯（1.0 → 0.85）尝试全字号，*然后*才考虑缩字。
+  异常小字号 span 减少约 94%（全书 387 → 23）。
+- **栏感知停止线**（`_stop_y_for`）—— 块不能长进下一栏或压到图片上；
+  停止线由页面真实的行/图片推导，而不是固定边距。
+- **二维分数保位** —— 块旁边有分数时，把块的 bbox 重新瞄准，只覆盖
+  *可翻译*的词，涂黑就不会擦掉分子/分母/分数线。
+- **安全跨栏合并**（`_merge_safe`）—— 只有当同行片段不跨栏、不跨图时
+  才合并。
 
-| Script | Catches |
+---
+
+## QA 套件（`qa/`）
+
+构建之后、交付之前运行：
+
+| 脚本 | 抓什么问题 |
 |---|---|
-| `qa/final_qa.py` | consolidated: small-font count, leftover placeholders, mid-word splits, page counts, image counts |
-| `qa/missed_english_scan.py` | blocks whose translation has no CJK but whose source has a 3+ word English phrase (possible missed translation) |
-| `qa/small_table_scan.py` | small (< 7.2pt) untranslated blocks (dense tables that got skipped) |
-| `qa/img_count.py` | per-page image count, source vs output (lost figures) |
-| `qa/img_missing.py` | which specific image bboxes are missing |
-| `qa/img_audit.py` | CJK text drawn *over* images (placement issues) |
+| `qa/final_qa.py` | 综合终检：小字号计数、遗留占位符、单词中间断行、页数、图片数 |
+| `qa/missed_english_scan.py` | 译文无 CJK 但原文含 3 词以上英文短语的块（疑似漏译） |
+| `qa/small_table_scan.py` | 小号（< 7.2pt）未翻译块（被跳过的密集表格） |
+| `qa/img_count.py` | 逐页图片数量，源 vs 输出（丢图） |
+| `qa/img_missing.py` | 具体缺哪些图片 bbox |
+| `qa/img_audit.py` | CJK 文字绘制在图片上（放置问题） |
 
-Independent-engine render validation (not in the repo, part of delivery):
-`gs -dNODISPLAY -dBATCH -sDEVICE=nullpage <out.pdf>` for well-formedness, and
-`pdftoppm` / `fitz` to render and eyeball.
+独立引擎渲染校验（不在仓库内，属交付环节）：
+`gs -dNODISPLAY -dBATCH -sDEVICE=nullpage <out.pdf>` 校验良构，
+`pdftoppm` / `fitz` 渲染后目测。
 
 ---
 
-## Delivery criteria (what "done" means)
+## 交付标准（"完成"的含义）
 
-- `missing: 0` and `overflow: 0` on every chapter build.
-- Anomalous small-font (< 7.2pt) CJK spans ~ 0.
-- No leftover placeholder artifacts.
-- Image count source == output (ignoring 1px hairlines / 0×0 placeholders).
-- `gs` validates clean; two render engines agree.
+- 每章构建 `缺失: 0` 且 `溢出: 0`。
+- 异常小字号（< 7.2pt）CJK span 接近 0。
+- 无遗留占位符。
+- 图片数 源 == 输出（忽略 1px 细线 / 0×0 占位图）。
+- `gs` 校验干净；两套渲染引擎结果一致。

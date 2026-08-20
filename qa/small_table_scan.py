@@ -1,7 +1,7 @@
-"""Find small (< 7.2pt) blocks whose translation has no CJK — dense tables /
-labels that were skipped or kept in English.
+"""找出译文无 CJK 的小号 (< 7.2pt) 块 —— 被跳过或保留英文的
+密集表格/标签。
 
-Usage:
+用法:
   TRANS_DIR=. python3 qa/small_table_scan.py
 """
 import json
@@ -28,8 +28,8 @@ for n in range(1, qaenv.n_chapters() + 1):
             hits.append((b["page"] + 1, b["id"], round(b["size"], 1),
                          " ".join(b["lines"])[:50], t[:30]))
     if hits:
-        print(f"== ch{n}: {len(hits)} small untranslated blocks")
+        print(f"== ch{n}: {len(hits)} 个小号未翻译块")
         for h in hits[:15]:
             print(f"   p{h[0]} {h[1]} sz{h[2]} src={h[3]!r} tr={h[4]!r}")
         tot += len(hits)
-print("TOTAL small untranslated:", tot)
+print("小号未翻译共:", tot)

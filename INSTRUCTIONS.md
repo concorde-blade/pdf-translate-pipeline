@@ -13,7 +13,7 @@
    ```
    cd /Users/concorde/Desktop/translation && python3 pipeline.py build "<PDF路径>" "/Users/concorde/Desktop/翻译/模拟基础（第{N}章）.pdf" --blocks ch{N}_blocks.json --trans ch{N}_translations.jsonl
    ```
-4. 检查构建输出：必须满足 `missing: 0`。若 `overflow > 0`，把溢出块（stderr 会列出 id）的译文压缩到原文长度内，重新写 jsonl 重新 build，直到 `overflow: 0`。
+4. 检查构建输出：必须满足 `缺失: 0`。若 `溢出 > 0`，把溢出块（stderr 会列出编号）的译文压缩到原文长度内，重新写 jsonl 重新 build，直到 `溢出: 0`。
 5. 自检：`python3 -c "import json;ids=set();[ids.add(json.loads(l)['id']) for l in open('ch{N}_translations.jsonl') if l.strip()];print(len(ids))"` 数字应等于 blocks 文件中的块数。
 6. 报告：翻译块数、缺失数、溢出数、成品文件路径。
 

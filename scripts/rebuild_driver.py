@@ -1,13 +1,13 @@
-"""Batch-rebuild all chapters in one go (zsh loops are flaky; run this).
+"""一条命令批量重建所有章节（zsh 循环不稳定，跑这个）。
 
-Uses the same env conventions as the qa/ tools:
-  TRANS_DIR   dir with chN_blocks.json / chN_translations.jsonl   (default ".")
-  OUT_DIR     dir to write the output PDFs into                  (default ".")
-  OUT_PAT     output filename pattern, .format(n)                (default 模拟基础（第{0}章）.pdf)
-  SRC_MAP     JSON object {"1": "/path/src1.pdf", ...}           (required)
-  N_CH        number of chapters                                 (default 7)
+与 qa/ 工具相同的环境变量约定:
+  TRANS_DIR   存放 chN_blocks.json / chN_translations.jsonl 的目录（默认 "."）
+  OUT_DIR     输出 PDF 写入目录（默认 "."）
+  OUT_PAT     输出文件名模式，.format(n)（默认 模拟基础（第{0}章）.pdf）
+  SRC_MAP     JSON 对象 {"1": "/path/src1.pdf", ...}（必填）
+  N_CH        章节数（默认 7）
 
-Example:
+示例:
   SRC_MAP='{"1":"/src/1.pdf","2":"/src/2.pdf"}' OUT_DIR=../out \
   python3 scripts/rebuild_driver.py
 """
@@ -26,7 +26,7 @@ def main():
     for i in range(1, qaenv.n_chapters() + 1):
         src = qaenv.src_pdf(i)
         if not src:
-            print(f"ch{i}: SKIP — no source PDF in SRC_MAP")
+            print(f"ch{i}: 跳过 —— SRC_MAP 中没有源 PDF")
             continue
         r = subprocess.run(
             [sys.executable, PIPELINE, "build", src, qaenv.out_pdf(i),
